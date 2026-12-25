@@ -1,0 +1,6 @@
+{
+  "name": "Abrar",
+  "description": "Lightweight iOS-inspired Android launcher with customizable home screen, App Library, Spotlight search, PIN/biometric hidden apps vault, Control Center, notifications, widgets, wallpapers, and Performance Mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
