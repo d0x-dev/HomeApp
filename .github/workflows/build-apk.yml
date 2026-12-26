@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Release APK
 
 on:
   push:
@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.workflow }}-${{ github.ref }}
+  group: android-release-apk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-apk:
-    name: Build APK
+  build-release-apk:
+    name: Build Signed Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -39,38 +39,6 @@ jobs:
             yes | "$SDKMANAGER" --licenses || true
           fi
 
-      - name: Prepare debug keystore
-        run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-          fi
-
-      - name: Ensure gradlew is executable
-        run: chmod +x gradlew
-
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: abrar-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Check release signing secrets
         id: release_secrets
         env:
@@ -79,27 +47,76 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "use_secrets=true" >> "$GITHUB_OUTPUT"
           else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "use_secrets=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Signed Release APK
-        if: steps.release_secrets.outputs.enabled == 'true'
+      - name: Restore cached release signing key
+        if: steps.release_secrets.outputs.use_secrets != 'true'
+        id: signing_cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.abrar-signing
+          key: abrar-release-signing-key-v1
+
+      - name: Prepare persistent release keystore and build Release APK
         env:
+          USE_SECRETS: ${{ steps.release_secrets.outputs.use_secrets }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > my-upload-key.jks
+          chmod +x gradlew
+
+          if [ "$USE_SECRETS" = "true" ]; then
+            KEYSTORE_FILE="$PWD/my-upload-key.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$KEYSTORE_FILE"
+            export KEYSTORE_PATH="$KEYSTORE_FILE"
+            export STORE_PASSWORD="$SECRET_STORE_PASSWORD"
+            export KEY_PASSWORD="$SECRET_KEY_PASSWORD"
+            echo "::notice::Signing release APK using GitHub repository secrets."
+          else
+            SIGN_DIR="$HOME/.abrar-signing"
+            KEYSTORE_FILE="$SIGN_DIR/my-upload-key.jks"
+            PASS_FILE="$SIGN_DIR/keystore.pass"
+            mkdir -p "$SIGN_DIR"
+
+            if [ ! -f "$KEYSTORE_FILE" ] || [ ! -f "$PASS_FILE" ]; then
+              GEN_PASS="$(openssl rand -base64 24 | tr -d '\r\n')"
+              echo "::add-mask::$GEN_PASS"
+              printf '%s' "$GEN_PASS" > "$PASS_FILE"
+              chmod 600 "$PASS_FILE"
+              rm -f "$KEYSTORE_FILE"
+              keytool -genkeypair -noprompt \
+                -keystore "$KEYSTORE_FILE" \
+                -storepass "$GEN_PASS" \
+                -alias upload \
+                -keypass "$GEN_PASS" \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Abrar Launcher,O=Abrar,C=US"
+              chmod 600 "$KEYSTORE_FILE"
+              echo "::notice::Generated a new persistent release signing key and saved it to GitHub Actions cache for reuse on future builds. For permanent retention across 7+ day idle periods, add RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD to GitHub repository secrets."
+            else
+              GEN_PASS="$(cat "$PASS_FILE")"
+              echo "::add-mask::$GEN_PASS"
+              echo "::notice::Reusing the cached release signing key so updates install over previous builds."
+            fi
+
+            export KEYSTORE_PATH="$KEYSTORE_FILE"
+            export STORE_PASSWORD="$GEN_PASS"
+            export KEY_PASSWORD="$GEN_PASS"
+          fi
+
           ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Remove temporary release keystore
-        if: always() && steps.release_secrets.outputs.enabled == 'true'
-        run: rm -f my-upload-key.jks
+      - name: Remove temporary workspace release keystore
+        if: always()
+        run: rm -f "$PWD/my-upload-key.jks"
 
-      - name: Upload Release APK artifact
-        if: steps.release_secrets.outputs.enabled == 'true' && success()
+      - name: Upload Signed Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: abrar-release-apk
