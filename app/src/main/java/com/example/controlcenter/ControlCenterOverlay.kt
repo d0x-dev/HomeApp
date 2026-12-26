@@ -1,14 +1,19 @@
 package com.example.controlcenter
 
 import android.app.Activity
+import android.os.Build
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,15 +50,16 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -79,11 +85,14 @@ fun ControlCenterOverlay(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val hasLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val backdropScrim = if (hasLiveBlur) Color(0x52090C14) else Color(0xD40A0C12)
+    val cardAlpha = if (hasLiveBlur) 0.44f else 0.62f
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xCF0A0C12))
+            .background(backdropScrim)
             .clickable(onClick = onClose)
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -122,11 +131,15 @@ fun ControlCenterOverlay(
             ) {
                 GlassSurface(
                     shape = RoundedCornerShape(26.dp),
-                    alphaOverride = 0.52f,
-                    modifier = Modifier.weight(1f).height(152.dp)
+                    alphaOverride = cardAlpha,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(152.dp)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.SpaceEvenly
                     ) {
                         Row(
@@ -161,18 +174,22 @@ fun ControlCenterOverlay(
 
                 GlassSurface(
                     shape = RoundedCornerShape(26.dp),
-                    alphaOverride = 0.52f,
-                    modifier = Modifier.weight(1f).height(152.dp)
+                    alphaOverride = cardAlpha,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(152.dp)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
                             Icons.Rounded.MusicNote,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
+                            tint = Color.White.copy(alpha = 0.9f),
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
@@ -198,51 +215,32 @@ fun ControlCenterOverlay(
                 }
             }
 
-            // Brightness & Volume Sliders
+            // Sleek iOS 18 Capsule Brightness & Volume Sliders
             GlassSurface(
-                shape = RoundedCornerShape(24.dp),
-                alphaOverride = 0.52f,
+                shape = RoundedCornerShape(26.dp),
+                alphaOverride = cardAlpha,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Brightness6, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Slider(
-                            value = brightnessFraction,
-                            onValueChange = { onBrightnessChange(activity, it) },
-                            valueRange = 0.08f..1f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.VolumeUp,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp).clickable { SystemActions.openVolumePanel(context) }
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Slider(
-                            value = telemetry.currentVolume.toFloat(),
-                            onValueChange = { onVolumeChange(it.toInt()) },
-                            valueRange = 0f..telemetry.maxVolume.coerceAtLeast(1).toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    IosCapsuleSlider(
+                        icon = Icons.Rounded.Brightness6,
+                        contentDescription = "Brightness",
+                        fraction = ((brightnessFraction - 0.08f) / 0.92f).coerceIn(0f, 1f),
+                        onFractionChange = { f -> onBrightnessChange(activity, 0.08f + f * 0.92f) },
+                        modifier = Modifier.testTag("control_center_brightness_slider")
+                    )
+                    val maxVol = telemetry.maxVolume.coerceAtLeast(1)
+                    IosCapsuleSlider(
+                        icon = Icons.Rounded.VolumeUp,
+                        contentDescription = "Volume",
+                        fraction = (telemetry.currentVolume.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f),
+                        onFractionChange = { f -> onVolumeChange((f * maxVol).toInt().coerceIn(0, maxVol)) },
+                        onIconClick = { SystemActions.openVolumePanel(context) },
+                        modifier = Modifier.testTag("control_center_volume_slider")
+                    )
                 }
             }
 
@@ -256,6 +254,7 @@ fun ControlCenterOverlay(
                     label = if (telemetry.isTorchOn) "Torch On" else "Flashlight",
                     active = telemetry.isTorchOn,
                     activeColor = Color(0xFFFFD60A),
+                    inactiveAlpha = cardAlpha,
                     onClick = onToggleTorch,
                     modifier = Modifier.weight(1f)
                 )
@@ -264,6 +263,7 @@ fun ControlCenterOverlay(
                     label = if (telemetry.isAutoRotateOn) "Rotate On" else "Rotate Off",
                     active = telemetry.isAutoRotateOn,
                     activeColor = Color(0xFFFF3B30),
+                    inactiveAlpha = cardAlpha,
                     onClick = onToggleAutoRotate,
                     modifier = Modifier.weight(1f)
                 )
@@ -272,6 +272,7 @@ fun ControlCenterOverlay(
                     label = if (themeMode == ThemeMode.DARK) "Dark Mode" else "Appearance",
                     active = themeMode == ThemeMode.DARK,
                     activeColor = Color(0xFF5E5CE6),
+                    inactiveAlpha = cardAlpha,
                     onClick = onToggleTheme,
                     modifier = Modifier.weight(1f)
                 )
@@ -280,6 +281,7 @@ fun ControlCenterOverlay(
                     label = "Camera",
                     active = false,
                     activeColor = Color(0xFF0A84FF),
+                    inactiveAlpha = cardAlpha,
                     onClick = { SystemActions.openCamera(context); onClose() },
                     modifier = Modifier.weight(1f)
                 )
@@ -292,14 +294,16 @@ fun ControlCenterOverlay(
             ) {
                 GlassSurface(
                     shape = RoundedCornerShape(22.dp),
-                    alphaOverride = 0.52f,
+                    alphaOverride = cardAlpha,
                     modifier = Modifier
                         .weight(1.4f)
                         .height(78.dp)
                         .clickable { SystemActions.openBatterySettings(context) }
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -318,7 +322,7 @@ fun ControlCenterOverlay(
                             Text(
                                 text = if (telemetry.isCharging) "Charging" else "Battery Details",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.65f)
+                                color = Color.White.copy(alpha = 0.72f)
                             )
                         }
                     }
@@ -329,6 +333,7 @@ fun ControlCenterOverlay(
                     label = "System",
                     active = false,
                     activeColor = Color(0xFF0A84FF),
+                    inactiveAlpha = cardAlpha,
                     onClick = { SystemActions.openSystemSettings(context); onClose() },
                     modifier = Modifier.weight(1f)
                 )
@@ -337,30 +342,93 @@ fun ControlCenterOverlay(
                     label = "Abrar",
                     active = false,
                     activeColor = Color(0xFF0A84FF),
+                    inactiveAlpha = cardAlpha,
                     onClick = { onOpenOverlay(LauncherOverlay.SETTINGS) },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            // Honest Android capability note for screen recording / screenshot
+            // Honest Android capability note
             GlassSurface(
                 shape = RoundedCornerShape(18.dp),
-                alphaOverride = 0.35f,
+                alphaOverride = if (hasLiveBlur) 0.34f else 0.48f,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Videocam, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Videocam,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Connectivity & system capture use native Android panels (Wi-Fi, Bluetooth, Volume, Display) because Android restricts direct third-party toggles.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.72f)
+                        color = Color.White.copy(alpha = 0.76f)
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun IosCapsuleSlider(
+    icon: ImageVector,
+    contentDescription: String,
+    fraction: Float,
+    onFractionChange: (Float) -> Unit,
+    onIconClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val currentOnChange by rememberUpdatedState(onFractionChange)
+    val clamped = fraction.coerceIn(0f, 1f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.16f))
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    currentOnChange((offset.x / w).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    currentOnChange((change.position.x / w).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(clamped)
+                .background(Color.White.copy(alpha = 0.94f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(48.dp)
+                .then(
+                    if (onIconClick != null) Modifier.clickable(onClick = onIconClick) else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (clamped > 0.12f) Color(0xFF1C1C1E) else Color.White,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -377,7 +445,7 @@ private fun RoundQuickTile(
         modifier = Modifier
             .size(50.dp)
             .clip(CircleShape)
-            .background(if (active) activeColor else Color.White.copy(alpha = 0.16f))
+            .background(if (active) activeColor else Color.White.copy(alpha = 0.18f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -391,12 +459,13 @@ private fun ActionSquareTile(
     label: String,
     active: Boolean,
     activeColor: Color,
+    inactiveAlpha: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     GlassSurface(
         shape = RoundedCornerShape(22.dp),
-        alphaOverride = if (active) 0.90f else 0.52f,
+        alphaOverride = if (active) 0.90f else inactiveAlpha,
         modifier = modifier
             .height(78.dp)
             .clickable(onClick = onClick)

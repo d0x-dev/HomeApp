@@ -3,6 +3,7 @@ package com.example
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -203,50 +207,77 @@ private fun AbrarLauncherRoot(viewModel: LauncherViewModel) {
         performanceMode = state.settings.performanceMode,
         blurEnabled = state.settings.effectiveBlurEnabled,
         reducedMotion = state.settings.reducedMotion,
-        animationSpeed = state.settings.animationSpeed
+        animationSpeed = state.settings.animationSpeed,
+        activeDownloadedPackId = state.settings.activeDownloadedPackId,
+        autoFrameRoundedSquare = state.settings.autoFrameRoundedSquare,
+        useBuiltInIosCoreIcons = state.settings.useBuiltInIosCoreIcons,
+        iosGlossOverlay = state.settings.iosGlossOverlay
     ) {
         val animDurationMs = if (state.settings.reducedMotion) 80
         else (220f / state.settings.animationSpeed.coerceIn(0.5f, 1.8f)).toInt().coerceIn(90, 360)
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            // 1. Live Wallpaper Backdrop
-            WallpaperBackdrop(
-                wallpaper = state.activeWallpaper,
-                dimAmount = state.settings.wallpaperDim,
-                blurDp = state.settings.wallpaperBlurDp,
-                scale = state.settings.wallpaperScale
-            )
+        val shouldBlurBackdrop = state.currentOverlay in setOf(
+            LauncherOverlay.CONTROL_CENTER,
+            LauncherOverlay.NOTIFICATIONS,
+            LauncherOverlay.APP_LIBRARY,
+            LauncherOverlay.SEARCH,
+            LauncherOverlay.HIDDEN_APPS
+        ) || state.openFolderId != null || state.showPinGate
 
-            // 2. Home Screen + Conflict-Safe Gesture Router
-            HomeScreen(
-                homeItems = state.homeItems,
-                appsByKey = state.appsByKey,
-                folders = state.folders,
-                settings = state.settings,
-                telemetry = state.telemetry,
-                appCatalog = viewModel.container.appCatalog,
-                widgetHost = viewModel.container.widgetHost,
-                isEditMode = state.isEditMode,
-                onSetEditMode = viewModel::setEditMode,
-                onPageChanged = viewModel::setCurrentHomePage,
-                onAppClick = viewModel::launchApp,
-                onAppLongClick = { item, app -> contextMenuTarget = item to app },
-                onFolderClick = { viewModel.openFolder(it.id) },
-                onRemoveHomeItem = viewModel::removeHomeItem,
-                onSwapItems = viewModel::swapHomeItems,
-                onMoveItemToPage = { item, page ->
-                    viewModel.moveHomeItem(item, page, item.position, false)
-                },
-                onOpenOverlay = viewModel::openOverlay,
-                onGesture = viewModel::handleGesture,
-                modifier = Modifier.launcherGestureRouter(
-                    enabled = state.currentOverlay == LauncherOverlay.NONE &&
-                        state.openFolderId == null &&
-                        !state.showPinGate &&
-                        !state.isEditMode,
-                    onGesture = viewModel::handleGesture
+        val overlayBlurDp by animateDpAsState(
+            targetValue = if (shouldBlurBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 28.dp else 0.dp,
+            animationSpec = tween(durationMillis = animDurationMs),
+            label = "overlay_backdrop_blur"
+        )
+        val backdropBlurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && overlayBlurDp > 0.dp) {
+            Modifier.blur(radius = overlayBlurDp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+        } else Modifier
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 1. Live Wallpaper Backdrop + Home Screen (blurred smoothly behind overlays)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(backdropBlurModifier)
+            ) {
+                WallpaperBackdrop(
+                    wallpaper = state.activeWallpaper,
+                    dimAmount = state.settings.wallpaperDim,
+                    blurDp = state.settings.wallpaperBlurDp,
+                    scale = state.settings.wallpaperScale
                 )
-            )
+
+                // 2. Home Screen + Conflict-Safe Gesture Router
+                HomeScreen(
+                    homeItems = state.homeItems,
+                    appsByKey = state.appsByKey,
+                    folders = state.folders,
+                    settings = state.settings,
+                    telemetry = state.telemetry,
+                    appCatalog = viewModel.container.appCatalog,
+                    widgetHost = viewModel.container.widgetHost,
+                    isEditMode = state.isEditMode,
+                    onSetEditMode = viewModel::setEditMode,
+                    onPageChanged = viewModel::setCurrentHomePage,
+                    onAppClick = viewModel::launchApp,
+                    onAppLongClick = { item, app -> contextMenuTarget = item to app },
+                    onFolderClick = { viewModel.openFolder(it.id) },
+                    onRemoveHomeItem = viewModel::removeHomeItem,
+                    onSwapItems = viewModel::swapHomeItems,
+                    onMoveItemToPage = { item, page ->
+                        viewModel.moveHomeItem(item, page, item.position, false)
+                    },
+                    onOpenOverlay = viewModel::openOverlay,
+                    onGesture = viewModel::handleGesture,
+                    modifier = Modifier.launcherGestureRouter(
+                        enabled = state.currentOverlay == LauncherOverlay.NONE &&
+                            state.openFolderId == null &&
+                            !state.showPinGate &&
+                            !state.isEditMode,
+                        onGesture = viewModel::handleGesture
+                    )
+                )
+            }
 
             // 3. Fullscreen Overlays with Performance-Aware Transitions
             AnimatedContent(
@@ -371,7 +402,14 @@ private fun AbrarLauncherRoot(viewModel: LauncherViewModel) {
                     LauncherOverlay.ICON_THEME_STUDIO -> IconThemeStudioScreen(
                         settings = state.settings,
                         iconPacks = state.iconPacks,
+                        downloadedPacks = state.downloadedIconPacks,
+                        downloadState = state.iconPackDownloadState,
                         onRefreshIconPacks = viewModel::refreshIconPacks,
+                        onDownloadPackFromUrl = viewModel::downloadIconPackFromUrl,
+                        onImportPackZip = viewModel::importIconPackZip,
+                        onSelectDownloadedPack = viewModel::selectDownloadedIconPack,
+                        onDeleteDownloadedPack = viewModel::deleteDownloadedIconPack,
+                        onClearDownloadStatus = viewModel::clearIconPackDownloadStatus,
                         onUpdateSettings = viewModel::updateSettings,
                         onClose = viewModel::closeOverlay
                     )

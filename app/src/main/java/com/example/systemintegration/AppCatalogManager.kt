@@ -14,7 +14,9 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import com.example.core.AbrarBuiltIns
 import com.example.core.InstalledApp
+import com.example.icons.IosIconCompositor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -25,7 +27,8 @@ import kotlinx.coroutines.withContext
 class AppCatalogManager(
     private val context: Context,
     private val iconCache: IconCache,
-    private val iconPackLoader: IconPackLoader
+    private val iconPackLoader: IconPackLoader,
+    private val onlineIconPackManager: OnlineIconPackManager
 ) {
     private val pm: PackageManager = context.packageManager
     private val launcherApps: LauncherApps? = context.getSystemService(LauncherApps::class.java)
@@ -71,19 +74,54 @@ class AppCatalogManager(
     suspend fun getOrLoadIcon(
         app: InstalledApp,
         activeIconPack: String?,
-        sizePx: Int = 168
+        sizePx: Int = 168,
+        activeDownloadedPackId: String? = null,
+        autoFrameRoundedSquare: Boolean = true,
+        useBuiltInIosCoreIcons: Boolean = true,
+        iosGlossOverlay: Boolean = true
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val cacheKey = "${app.componentKey}|${activeIconPack.orEmpty()}|${app.customIconUri.orEmpty()}"
+        val cacheKey = buildString {
+            append(app.componentKey).append('|')
+            append(activeIconPack.orEmpty()).append('|')
+            append(activeDownloadedPackId.orEmpty()).append('|')
+            append(app.customIconUri.orEmpty()).append('|')
+            append(if (autoFrameRoundedSquare) '1' else '0')
+            append(if (useBuiltInIosCoreIcons) '1' else '0')
+            append(if (iosGlossOverlay) '1' else '0')
+        }
         iconCache.get(cacheKey)?.let { return@withContext it }
 
-        val bitmap = loadCustomIconBitmap(app.customIconUri, sizePx)
-            ?: loadDrawableAsBitmap(iconPackLoader.loadIconFor(app.componentKey), sizePx)
-            ?: loadAppActivityIconBitmap(app.packageName, app.activityName, sizePx)
+        val customBmp = loadCustomIconBitmap(app.customIconUri, sizePx)
+            ?.let { IosIconCompositor.applyGlossIfNeeded(it, sizePx, iosGlossOverlay) }
 
+        val builtInBmp = if (customBmp == null && app.componentKey == AbrarBuiltIns.COMPONENT_CONTROL_SETTINGS) {
+            IosIconCompositor.renderControlSettingsIcon(sizePx, iosGlossOverlay)
+        } else null
+
+        val downloadedBmp = if (customBmp == null && builtInBmp == null && !activeDownloadedPackId.isNullOrBlank()) {
+            onlineIconPackManager.loadIconBitmap(app.componentKey, app.packageName)
+                ?.let { IosIconCompositor.applyGlossIfNeeded(it, sizePx, iosGlossOverlay) }
+        } else null
+
+        val installedPackBmp = if (customBmp == null && builtInBmp == null && downloadedBmp == null && !activeIconPack.isNullOrBlank()) {
+            loadDrawableAsBitmap(iconPackLoader.loadIconFor(app.componentKey), sizePx)
+                ?.let { IosIconCompositor.applyGlossIfNeeded(it, sizePx, iosGlossOverlay) }
+        } else null
+
+        val coreIosBmp = if (customBmp == null && builtInBmp == null && downloadedBmp == null && installedPackBmp == null && useBuiltInIosCoreIcons) {
+            IosIconCompositor.matchCoreIcon(app.packageName, app.originalLabel, sizePx, iosGlossOverlay)
+        } else null
+
+        val fallbackBmp = if (customBmp == null && builtInBmp == null && downloadedBmp == null && installedPackBmp == null && coreIosBmp == null) {
+            loadAppActivityIconBitmap(app.packageName, app.activityName, sizePx, autoFrameRoundedSquare, iosGlossOverlay)
+        } else null
+
+        val bitmap = customBmp ?: builtInBmp ?: downloadedBmp ?: installedPackBmp ?: coreIosBmp ?: fallbackBmp
         bitmap?.also { iconCache.put(cacheKey, it) }
     }
 
     fun getAppShortcuts(packageName: String): List<ShortcutInfo> {
+        if (packageName == AbrarBuiltIns.PACKAGE) return emptyList()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return emptyList()
         val la = launcherApps ?: return emptyList()
         if (!la.hasShortcutHostPermission()) return emptyList()
@@ -128,13 +166,23 @@ class AppCatalogManager(
         }.getOrNull()
     }
 
-    private fun loadAppActivityIconBitmap(pkg: String, activity: String, sizePx: Int): Bitmap? {
+    private fun loadAppActivityIconBitmap(
+        pkg: String,
+        activity: String,
+        sizePx: Int,
+        autoFrameRoundedSquare: Boolean,
+        iosGlossOverlay: Boolean
+    ): Bitmap? {
         val drawable = runCatching {
             pm.getActivityIcon(ComponentName(pkg, activity))
         }.getOrNull() ?: runCatching {
             pm.getApplicationIcon(pkg)
-        }.getOrNull()
-        return loadDrawableAsBitmap(drawable, sizePx)
+        }.getOrNull() ?: return null
+        return if (autoFrameRoundedSquare) {
+            runCatching { IosIconCompositor.autoFrameDrawable(drawable, sizePx, iosGlossOverlay) }.getOrNull()
+        } else {
+            loadDrawableAsBitmap(drawable, sizePx)
+        }
     }
 
     private fun loadDrawableAsBitmap(drawable: Drawable?, sizePx: Int): Bitmap? {

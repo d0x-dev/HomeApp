@@ -2,6 +2,13 @@ package com.example.core
 
 import androidx.compose.runtime.Immutable
 
+object AbrarBuiltIns {
+    const val PACKAGE = "abrar.builtin"
+    const val ACTIVITY_CONTROL_SETTINGS = "control_settings"
+    const val COMPONENT_CONTROL_SETTINGS = "$PACKAGE/$ACTIVITY_CONTROL_SETTINGS"
+    const val LABEL_CONTROL_SETTINGS = "Control Settings"
+}
+
 @Immutable
 data class InstalledApp(
     val packageName: String,
@@ -66,6 +73,24 @@ data class IconPackInfo(
 )
 
 @Immutable
+data class DownloadedIconPackInfo(
+    val id: String,
+    val name: String,
+    val sourceUrl: String,
+    val iconCount: Int,
+    val sizeBytes: Long,
+    val downloadedAt: Long
+)
+
+@Immutable
+data class IconPackDownloadState(
+    val isDownloading: Boolean = false,
+    val progress: Float = 0f,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
+@Immutable
 data class NotificationItem(
     val key: String,
     val packageName: String,
@@ -92,7 +117,7 @@ data class LauncherSettings(
     val gridColumns: Int = 4,
     val gridRows: Int = 6,
     val iconSizeDp: Float = 58f,
-    val iconCornerPercent: Float = 24f,
+    val iconCornerPercent: Float = 22.5f,
     val horizontalSpacingDp: Float = 14f,
     val verticalSpacingDp: Float = 16f,
     val showIconLabels: Boolean = true,
@@ -111,6 +136,10 @@ data class LauncherSettings(
     val fontFamily: AppFontFamily = AppFontFamily.INTER,
     val iconShape: IconShapeStyle = IconShapeStyle.SQUIRCLE,
     val activeIconPackPackage: String? = null,
+    val activeDownloadedPackId: String? = null,
+    val autoFrameRoundedSquare: Boolean = true,
+    val useBuiltInIosCoreIcons: Boolean = true,
+    val iosGlossOverlay: Boolean = true,
     val iconBackgroundTintEnabled: Boolean = false,
     val iconBackgroundTintHex: Long = 0xFF1C1C1E,
 
@@ -130,7 +159,7 @@ data class LauncherSettings(
     val performanceMode: PerformanceMode = PerformanceMode.PERFORMANCE,
     val animationSpeed: Float = 1f,
     val enableIconPressAnimation: Boolean = true,
-    val enableBlurEffects: Boolean = false,
+    val enableBlurEffects: Boolean = true,
     val reducedMotion: Boolean = false,
 
     // Privacy & Hidden Apps
@@ -152,6 +181,7 @@ data class LauncherSettings(
 
     // Meta
     val hasCompletedInitialSeed: Boolean = false,
+    val hasSeededControlSettingsShortcut: Boolean = false,
     val customCategories: Set<String> = emptySet(),
     val notificationHistoryEnabled: Boolean = true
 ) {

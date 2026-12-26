@@ -37,26 +37,31 @@ fun GlassSurface(
     }
 
     val bgColor = if (darkTint) {
-        Color(0xFF14161D).copy(alpha = baseAlpha)
+        Color(0xFF1F2330).copy(alpha = baseAlpha)
     } else {
         Color(0xFFF6F7FB).copy(alpha = baseAlpha)
     }
 
     val borderStroke = when (visual.performanceMode) {
         PerformanceMode.PERFORMANCE -> BorderStroke(
-            0.6.dp,
-            if (darkTint) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            0.75.dp,
+            if (darkTint) Color.White.copy(alpha = 0.19f) else Color.Black.copy(alpha = 0.08f)
         )
         PerformanceMode.BALANCED -> BorderStroke(
-            0.8.dp,
-            if (darkTint) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.65f)
+            0.85.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (darkTint) 0.28f else 0.72f),
+                    Color.White.copy(alpha = if (darkTint) 0.08f else 0.22f)
+                )
+            )
         )
         PerformanceMode.PREMIUM -> BorderStroke(
             1.dp,
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (darkTint) 0.34f else 0.85f),
-                    Color.White.copy(alpha = if (darkTint) 0.08f else 0.25f)
+                    Color.White.copy(alpha = if (darkTint) 0.38f else 0.85f),
+                    Color.White.copy(alpha = if (darkTint) 0.10f else 0.25f)
                 )
             )
         )

@@ -70,10 +70,14 @@ fun NotificationCenterOverlay(
     val displayed = if (showHistory) historyNotifications else activeNotifications
     val grouped = remember(displayed) { displayed.groupBy { it.appName } }
 
+    val notifScrim = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        Color(0x62080A10)
+    } else Color(0xD6080A10)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xD6080A10))
+            .background(notifScrim)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

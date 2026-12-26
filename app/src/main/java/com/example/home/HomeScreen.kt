@@ -29,8 +29,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -171,24 +169,9 @@ fun HomeScreen(
             }
         }
 
-        // Subtle quick corner pills (non-intrusive, respects hidden vault entry toggle)
-        AnimatedVisibility(visible = !isEditMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QuickCornerChip(Icons.Rounded.Tune, "Control Center", "quick_control_center_btn") {
-                        onOpenOverlay(LauncherOverlay.CONTROL_CENTER)
-                    }
-                    QuickCornerChip(Icons.Rounded.Settings, "Settings", "quick_settings_btn") {
-                        onOpenOverlay(LauncherOverlay.SETTINGS)
-                    }
-                }
-            }
+        // Clean top spacing when not in edit mode (corner Settings & Control Center buttons removed)
+        if (!isEditMode) {
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
         if (isEditMode && selectedForMove != null) {
@@ -380,32 +363,6 @@ fun HomeScreen(
             onAppLongClick = { item, app -> onAppLongClick(item, app) },
             onRemoveClick = onRemoveHomeItem
         )
-    }
-}
-
-@Composable
-private fun QuickCornerChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    GlassSurface(
-        shape = CircleShape,
-        alphaOverride = 0.30f,
-        modifier = Modifier
-            .size(36.dp)
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.size(18.dp)
-            )
-        }
     }
 }
 

@@ -6,16 +6,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AbrarApplication
+import com.example.core.AbrarBuiltIns
 import com.example.core.BuiltInWidgetType
 import com.example.core.ContactResult
+import com.example.core.DownloadedIconPackInfo
 import com.example.core.FolderModel
 import com.example.core.GestureAction
 import com.example.core.GestureTrigger
 import com.example.core.HomeItem
+import com.example.core.IconPackDownloadState
 import com.example.core.IconPackInfo
 import com.example.core.InstalledApp
 import com.example.core.LauncherOverlay
@@ -56,6 +60,8 @@ data class LauncherUiState(
     val searchHistory: List<String> = emptyList(),
     val contactResults: List<ContactResult> = emptyList(),
     val iconPacks: List<IconPackInfo> = emptyList(),
+    val downloadedIconPacks: List<DownloadedIconPackInfo> = emptyList(),
+    val iconPackDownloadState: IconPackDownloadState = IconPackDownloadState(),
     val activeNotifications: List<NotificationItem> = emptyList(),
     val notificationHistory: List<NotificationItem> = emptyList(),
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
@@ -115,21 +121,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val appsFlow = repo.combineInstalledApps(rawApps)
 
+    private val onlinePackFlow = combine(
+        container.onlineIconPackManager.packsFlow,
+        container.onlineIconPackManager.downloadState
+    ) { packs, dlState -> packs to dlState }
+
     val uiState: StateFlow<LauncherUiState> = combine(
         repo.settingsFlow,
         appsFlow,
         repo.homeItemsFlow,
         repo.foldersFlow,
         combine(
-            repo.wallpapersFlow,
-            repo.searchHistoryFlow,
-            NotificationHub.activeNotifications,
-            repo.notificationHistoryFlow,
-            transient
-        ) { wallpapers, history, liveNotifs, notifHistory, t ->
-            BundleExtras(wallpapers, history, liveNotifs, notifHistory, t)
-        }
-    ) { settings, apps, homeItems, folders, extras ->
+            combine(
+                repo.wallpapersFlow,
+                repo.searchHistoryFlow,
+                NotificationHub.activeNotifications,
+                repo.notificationHistoryFlow,
+                transient
+            ) { wallpapers, history, liveNotifs, notifHistory, t ->
+                BundleExtras(wallpapers, history, liveNotifs, notifHistory, t)
+            },
+            onlinePackFlow
+        ) { extras, online -> extras to online }
+    ) { settings, apps, homeItems, folders, (extras, online) ->
         val t = extras.t
         LauncherUiState(
             isLoadingApps = t.isLoadingApps,
@@ -143,6 +157,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             searchHistory = extras.searchHistory,
             contactResults = t.contactResults,
             iconPacks = t.iconPacks,
+            downloadedIconPacks = online.first,
+            iconPackDownloadState = online.second,
             activeNotifications = extras.liveNotifs,
             notificationHistory = extras.notifHistory,
             telemetry = t.telemetry,
@@ -202,8 +218,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refreshInstalledApps() {
         viewModelScope.launch {
             val loaded = container.appCatalog.loadInstalledApps()
-            rawApps.value = loaded
+            val builtInControlSettings = RawAppInfo(
+                packageName = AbrarBuiltIns.PACKAGE,
+                activityName = AbrarBuiltIns.ACTIVITY_CONTROL_SETTINGS,
+                componentKey = AbrarBuiltIns.COMPONENT_CONTROL_SETTINGS,
+                label = AbrarBuiltIns.LABEL_CONTROL_SETTINGS,
+                category = "Utilities",
+                firstInstallTime = 0L,
+                lastUpdateTime = 0L,
+                isSystemApp = true
+            )
+            rawApps.value = (loaded + builtInControlSettings).sortedBy { it.label.lowercase() }
             repo.seedInitialHomeIfNeeded(loaded)
+            repo.ensureControlSettingsShortcutIfNeeded()
             transient.value = transient.value.copy(isLoadingApps = false)
         }
     }
@@ -222,13 +249,82 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun downloadIconPackFromUrl(url: String) {
+        viewModelScope.launch {
+            val result = container.onlineIconPackManager.downloadFromUrl(url)
+            result.onSuccess { info ->
+                container.onlineIconPackManager.activatePack(info.id)
+                repo.updateSettings {
+                    it.copy(
+                        activeDownloadedPackId = info.id,
+                        activeIconPackPackage = null
+                    )
+                }
+                container.iconCache.clear()
+                emitToast("Applied \"${info.name}\" (${info.iconCount} icons)")
+            }.onFailure { err ->
+                emitToast(err.message ?: "Icon pack download failed")
+            }
+        }
+    }
+
+    fun importIconPackZip(uri: Uri, fallbackName: String = "Imported Icon Pack") {
+        viewModelScope.launch {
+            val result = container.onlineIconPackManager.importLocalZip(uri, fallbackName)
+            result.onSuccess { info ->
+                container.onlineIconPackManager.activatePack(info.id)
+                repo.updateSettings {
+                    it.copy(
+                        activeDownloadedPackId = info.id,
+                        activeIconPackPackage = null
+                    )
+                }
+                container.iconCache.clear()
+                emitToast("Imported \"${info.name}\" (${info.iconCount} icons)")
+            }.onFailure { err ->
+                emitToast(err.message ?: "Could not import ZIP icon pack")
+            }
+        }
+    }
+
+    fun selectDownloadedIconPack(packId: String?) {
+        viewModelScope.launch {
+            container.onlineIconPackManager.activatePack(packId)
+            repo.updateSettings {
+                it.copy(
+                    activeDownloadedPackId = packId,
+                    activeIconPackPackage = if (packId != null) null else it.activeIconPackPackage
+                )
+            }
+            container.iconCache.clear()
+        }
+    }
+
+    fun deleteDownloadedIconPack(packId: String) {
+        viewModelScope.launch {
+            container.onlineIconPackManager.deletePack(packId)
+            val current = repo.settingsFlow.first()
+            if (current.activeDownloadedPackId == packId) {
+                repo.updateSettings { it.copy(activeDownloadedPackId = null) }
+            }
+            container.iconCache.clear()
+            emitToast("Downloaded icon pack removed")
+        }
+    }
+
+    fun clearIconPackDownloadStatus() {
+        container.onlineIconPackManager.clearDownloadStatus()
+    }
+
     private fun observeIconPackChanges() {
         viewModelScope.launch {
-            var lastPack: String? = "__init__"
+            var lastSignature = "__init__"
             repo.settingsFlow.collect { s ->
-                if (s.activeIconPackPackage != lastPack) {
-                    lastPack = s.activeIconPackPackage
+                val signature = "${s.activeIconPackPackage.orEmpty()}|${s.activeDownloadedPackId.orEmpty()}|${s.autoFrameRoundedSquare}|${s.useBuiltInIosCoreIcons}|${s.iosGlossOverlay}"
+                if (signature != lastSignature) {
+                    lastSignature = signature
                     container.iconPackLoader.activatePack(s.activeIconPackPackage)
+                    container.onlineIconPackManager.activatePack(s.activeDownloadedPackId)
                     container.iconCache.clear()
                 }
             }
@@ -391,6 +487,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // Apps & Home mutations
     fun launchApp(app: InstalledApp) {
+        if (app.componentKey == AbrarBuiltIns.COMPONENT_CONTROL_SETTINGS) {
+            openOverlay(LauncherOverlay.CONTROL_CENTER)
+            viewModelScope.launch { repo.recordAppLaunch(app) }
+            return
+        }
         val ok = SystemActions.launchApp(getApplication(), app)
         if (ok) {
             viewModelScope.launch { repo.recordAppLaunch(app) }

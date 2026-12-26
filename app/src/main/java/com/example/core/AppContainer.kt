@@ -11,6 +11,7 @@ import com.example.systemintegration.AbrarAppWidgetHost
 import com.example.systemintegration.AppCatalogManager
 import com.example.systemintegration.IconCache
 import com.example.systemintegration.IconPackLoader
+import com.example.systemintegration.OnlineIconPackManager
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -21,7 +22,10 @@ class AppContainer(context: Context) {
 
     val iconCache: IconCache by lazy { IconCache() }
     val iconPackLoader: IconPackLoader by lazy { IconPackLoader(appContext) }
-    val appCatalog: AppCatalogManager by lazy { AppCatalogManager(appContext, iconCache, iconPackLoader) }
+    val onlineIconPackManager: OnlineIconPackManager by lazy { OnlineIconPackManager(appContext) }
+    val appCatalog: AppCatalogManager by lazy {
+        AppCatalogManager(appContext, iconCache, iconPackLoader, onlineIconPackManager)
+    }
     val pinSecurity: PinSecurityManager by lazy { PinSecurityManager(appContext) }
     val widgetHost: AbrarAppWidgetHost by lazy { AbrarAppWidgetHost(appContext) }
     val deviceProfile: DeviceResourceProfile by lazy { DevicePerformanceAdvisor.inspect(appContext) }

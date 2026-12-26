@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.core.AbrarBuiltIns
 import com.example.core.FolderModel
 import com.example.core.HomeItem
 import com.example.core.InstalledApp
@@ -102,8 +103,10 @@ fun AppContextMenuDialog(
                         }
                     }
                 }
-                ContextRow(Icons.Rounded.Info, "App Info") {
-                    SystemActions.openAppInfo(context, app.packageName); onDismiss()
+                if (app.packageName != AbrarBuiltIns.PACKAGE) {
+                    ContextRow(Icons.Rounded.Info, "App Info") {
+                        SystemActions.openAppInfo(context, app.packageName); onDismiss()
+                    }
                 }
                 ContextRow(Icons.Rounded.Edit, "Edit Name, Icon & Category") {
                     showCustomize = true

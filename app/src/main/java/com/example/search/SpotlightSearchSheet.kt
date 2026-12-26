@@ -114,10 +114,14 @@ fun SpotlightSearchScreen(
         else quickActions.filter { it.first.contains(query, ignoreCase = true) }
     }
 
+    val searchScrim = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        Color(0x6E0C0E15)
+    } else Color(0xE00C0E15)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xE00C0E15))
+            .background(searchScrim)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)

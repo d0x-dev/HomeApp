@@ -51,6 +51,10 @@ class SettingsDataStore(private val context: Context) {
         val FONT_FAMILY = stringPreferencesKey("font_family")
         val ICON_SHAPE = stringPreferencesKey("icon_shape")
         val ICON_PACK = stringPreferencesKey("icon_pack")
+        val DOWNLOADED_ICON_PACK = stringPreferencesKey("downloaded_icon_pack")
+        val AUTO_FRAME_ROUNDED_SQUARE = booleanPreferencesKey("auto_frame_rounded_square")
+        val USE_BUILTIN_IOS_ICONS = booleanPreferencesKey("use_builtin_ios_icons")
+        val IOS_GLOSS_OVERLAY = booleanPreferencesKey("ios_gloss_overlay")
         val ICON_BG_TINT_ENABLED = booleanPreferencesKey("icon_bg_tint_enabled")
         val ICON_BG_TINT_HEX = longPreferencesKey("icon_bg_tint_hex")
 
@@ -86,6 +90,7 @@ class SettingsDataStore(private val context: Context) {
         val GESTURE_CUSTOM_APPS = stringSetPreferencesKey("gesture_custom_apps")
 
         val INITIAL_SEED_DONE = booleanPreferencesKey("initial_seed_done")
+        val CONTROL_SETTINGS_SEEDED = booleanPreferencesKey("control_settings_seeded")
         val CUSTOM_CATEGORIES = stringSetPreferencesKey("custom_categories")
         val NOTIFICATION_HISTORY = booleanPreferencesKey("notification_history")
     }
@@ -113,7 +118,7 @@ class SettingsDataStore(private val context: Context) {
             gridColumns = (this[Keys.GRID_COLUMNS] ?: 4).coerceIn(3, 6),
             gridRows = (this[Keys.GRID_ROWS] ?: 6).coerceIn(4, 8),
             iconSizeDp = (this[Keys.ICON_SIZE_DP] ?: 58f).coerceIn(42f, 74f),
-            iconCornerPercent = (this[Keys.ICON_CORNER_PERCENT] ?: 24f).coerceIn(8f, 50f),
+            iconCornerPercent = (this[Keys.ICON_CORNER_PERCENT] ?: 22.5f).coerceIn(8f, 50f),
             horizontalSpacingDp = (this[Keys.H_SPACING_DP] ?: 14f).coerceIn(6f, 24f),
             verticalSpacingDp = (this[Keys.V_SPACING_DP] ?: 16f).coerceIn(6f, 28f),
             showIconLabels = this[Keys.SHOW_LABELS] ?: true,
@@ -130,6 +135,10 @@ class SettingsDataStore(private val context: Context) {
             fontFamily = enumOrDefault(this[Keys.FONT_FAMILY], AppFontFamily.INTER),
             iconShape = enumOrDefault(this[Keys.ICON_SHAPE], IconShapeStyle.SQUIRCLE),
             activeIconPackPackage = this[Keys.ICON_PACK]?.takeIf { it.isNotBlank() },
+            activeDownloadedPackId = this[Keys.DOWNLOADED_ICON_PACK]?.takeIf { it.isNotBlank() },
+            autoFrameRoundedSquare = this[Keys.AUTO_FRAME_ROUNDED_SQUARE] ?: true,
+            useBuiltInIosCoreIcons = this[Keys.USE_BUILTIN_IOS_ICONS] ?: true,
+            iosGlossOverlay = this[Keys.IOS_GLOSS_OVERLAY] ?: true,
             iconBackgroundTintEnabled = this[Keys.ICON_BG_TINT_ENABLED] ?: false,
             iconBackgroundTintHex = this[Keys.ICON_BG_TINT_HEX] ?: 0xFF1C1C1E,
 
@@ -146,7 +155,7 @@ class SettingsDataStore(private val context: Context) {
             performanceMode = enumOrDefault(this[Keys.PERFORMANCE_MODE], PerformanceMode.PERFORMANCE),
             animationSpeed = (this[Keys.ANIMATION_SPEED] ?: 1f).coerceIn(0.5f, 1.8f),
             enableIconPressAnimation = this[Keys.ICON_PRESS_ANIM] ?: true,
-            enableBlurEffects = this[Keys.ENABLE_BLUR] ?: false,
+            enableBlurEffects = this[Keys.ENABLE_BLUR] ?: true,
             reducedMotion = this[Keys.REDUCED_MOTION] ?: false,
 
             hideVaultEntryFromUi = this[Keys.HIDE_VAULT_ENTRY] ?: true,
@@ -165,6 +174,7 @@ class SettingsDataStore(private val context: Context) {
             gestureCustomAppMap = customAppMap,
 
             hasCompletedInitialSeed = this[Keys.INITIAL_SEED_DONE] ?: false,
+            hasSeededControlSettingsShortcut = this[Keys.CONTROL_SETTINGS_SEEDED] ?: false,
             customCategories = this[Keys.CUSTOM_CATEGORIES].orEmpty(),
             notificationHistoryEnabled = this[Keys.NOTIFICATION_HISTORY] ?: true
         )
@@ -193,6 +203,10 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.FONT_FAMILY] = updated.fontFamily.name
             prefs[Keys.ICON_SHAPE] = updated.iconShape.name
             prefs[Keys.ICON_PACK] = updated.activeIconPackPackage.orEmpty()
+            prefs[Keys.DOWNLOADED_ICON_PACK] = updated.activeDownloadedPackId.orEmpty()
+            prefs[Keys.AUTO_FRAME_ROUNDED_SQUARE] = updated.autoFrameRoundedSquare
+            prefs[Keys.USE_BUILTIN_IOS_ICONS] = updated.useBuiltInIosCoreIcons
+            prefs[Keys.IOS_GLOSS_OVERLAY] = updated.iosGlossOverlay
             prefs[Keys.ICON_BG_TINT_ENABLED] = updated.iconBackgroundTintEnabled
             prefs[Keys.ICON_BG_TINT_HEX] = updated.iconBackgroundTintHex
 
@@ -229,6 +243,7 @@ class SettingsDataStore(private val context: Context) {
                 .entries.map { "${it.key.name}||${it.value}" }.toSet()
 
             prefs[Keys.INITIAL_SEED_DONE] = updated.hasCompletedInitialSeed
+            prefs[Keys.CONTROL_SETTINGS_SEEDED] = updated.hasSeededControlSettingsShortcut
             prefs[Keys.CUSTOM_CATEGORIES] = updated.customCategories
             prefs[Keys.NOTIFICATION_HISTORY] = updated.notificationHistoryEnabled
         }

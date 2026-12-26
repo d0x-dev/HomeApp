@@ -21,7 +21,11 @@ data class AbrarVisualConfig(
     val performanceMode: PerformanceMode = PerformanceMode.PERFORMANCE,
     val blurEnabled: Boolean = false,
     val reducedMotion: Boolean = false,
-    val animationSpeed: Float = 1f
+    val animationSpeed: Float = 1f,
+    val activeDownloadedPackId: String? = null,
+    val autoFrameRoundedSquare: Boolean = true,
+    val useBuiltInIosCoreIcons: Boolean = true,
+    val iosGlossOverlay: Boolean = true
 )
 
 val LocalAbrarVisualConfig = staticCompositionLocalOf { AbrarVisualConfig() }
@@ -43,6 +47,10 @@ fun AbrarTheme(
     blurEnabled: Boolean = false,
     reducedMotion: Boolean = false,
     animationSpeed: Float = 1f,
+    activeDownloadedPackId: String? = null,
+    autoFrameRoundedSquare: Boolean = true,
+    useBuiltInIosCoreIcons: Boolean = true,
+    iosGlossOverlay: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -97,7 +105,11 @@ fun AbrarTheme(
         performanceMode = performanceMode,
         blurEnabled = blurEnabled,
         reducedMotion = reducedMotion,
-        animationSpeed = animationSpeed
+        animationSpeed = animationSpeed,
+        activeDownloadedPackId = activeDownloadedPackId,
+        autoFrameRoundedSquare = autoFrameRoundedSquare,
+        useBuiltInIosCoreIcons = useBuiltInIosCoreIcons,
+        iosGlossOverlay = iosGlossOverlay
     )
 
     CompositionLocalProvider(LocalAbrarVisualConfig provides visualConfig) {

@@ -101,11 +101,34 @@ fun AppIconTile(
         ).value
     } else 0f
 
-    var bitmap by remember(app.componentKey, activeIconPack, app.customIconUri) {
+    var bitmap by remember(
+        app.componentKey,
+        activeIconPack,
+        app.customIconUri,
+        visual.activeDownloadedPackId,
+        visual.autoFrameRoundedSquare,
+        visual.useBuiltInIosCoreIcons,
+        visual.iosGlossOverlay
+    ) {
         mutableStateOf<Bitmap?>(null)
     }
-    LaunchedEffect(app.componentKey, activeIconPack, app.customIconUri) {
-        bitmap = appCatalog.getOrLoadIcon(app, activeIconPack)
+    LaunchedEffect(
+        app.componentKey,
+        activeIconPack,
+        app.customIconUri,
+        visual.activeDownloadedPackId,
+        visual.autoFrameRoundedSquare,
+        visual.useBuiltInIosCoreIcons,
+        visual.iosGlossOverlay
+    ) {
+        bitmap = appCatalog.getOrLoadIcon(
+            app = app,
+            activeIconPack = activeIconPack,
+            activeDownloadedPackId = visual.activeDownloadedPackId,
+            autoFrameRoundedSquare = visual.autoFrameRoundedSquare,
+            useBuiltInIosCoreIcons = visual.useBuiltInIosCoreIcons,
+            iosGlossOverlay = visual.iosGlossOverlay
+        )
     }
 
     val shape = remember(iconShapeStyle, cornerPercent) {

@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.backup.BackupManager
 import com.example.backup.BackupManager.applyOnto
+import com.example.core.AbrarBuiltIns
 import com.example.core.BuiltInWidgetType
 import com.example.core.FolderModel
 import com.example.core.HomeItem
@@ -211,6 +212,33 @@ class LauncherRepository(
 
         dao.upsertHomeItems(items)
         settingsStore.updateSettings { it.copy(hasCompletedInitialSeed = true) }
+    }
+
+    suspend fun ensureControlSettingsShortcutIfNeeded() {
+        val currentSettings = settingsStore.settingsFlow.first()
+        if (currentSettings.hasSeededControlSettingsShortcut) return
+        val existingItems = dao.getHomeItemsOnce()
+        val alreadyOnHome = existingItems.any { it.componentKey == AbrarBuiltIns.COMPONENT_CONTROL_SETTINGS }
+        if (!alreadyOnHome) {
+            val page0Items = existingItems.filter { !it.isDock && it.pageIndex == 0 }
+            val nextPos = page0Items.maxOfOrNull { it.position }?.plus(1) ?: 2
+            dao.upsertHomeItem(
+                HomeItemEntity(
+                    id = "home_control_settings_builtin",
+                    type = HomeSlotType.APP.name,
+                    pageIndex = 0,
+                    position = nextPos,
+                    isDock = false,
+                    spanX = 1,
+                    spanY = 1,
+                    componentKey = AbrarBuiltIns.COMPONENT_CONTROL_SETTINGS,
+                    folderId = null,
+                    widgetType = null,
+                    appWidgetId = null
+                )
+            )
+        }
+        settingsStore.updateSettings { it.copy(hasSeededControlSettingsShortcut = true) }
     }
 
     suspend fun recordAppLaunch(app: InstalledApp) {

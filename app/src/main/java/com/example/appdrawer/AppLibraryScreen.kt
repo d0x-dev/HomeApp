@@ -110,10 +110,14 @@ fun AppLibraryScreen(
         }
     }
 
+    val appLibScrim = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        Color(0x660B0D14)
+    } else Color(0xD90B0D14)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xD90B0D14))
+            .background(appLibScrim)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
